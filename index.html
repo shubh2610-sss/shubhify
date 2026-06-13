@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Shubhify</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin:0;
+      font-family: 'Segoe UI', Arial;
+      background:#121212;
+      color:white;
+      display:flex;
+    }
+
+    /* 🎧 Sidebar */
+    .sidebar {
+      width:220px;
+      background:linear-gradient(180deg, #000, #111);
+      padding:20px;
+      height:100vh;
+      position:fixed;
+      left:0;
+      top:0;
+    }
+
+    .logo {
+      font-size:26px;
+      font-weight:bold;
+      background:linear-gradient(90deg,#1db954,#1ed760);
+      -webkit-background-clip:text;
+      -webkit-text-fill-color:transparent;
+      margin-bottom:30px;
+    }
+
+    .sidebar p {
+      color:#aaa;
+      margin:15px 0;
+    }
+
+    /* 🎶 Main */
+    .main {
+      margin-left:220px;
+      padding:20px;
+      width:100%;
+      padding-bottom:100px;
+    }
+
+    .header {
+      font-size:24px;
+      margin-bottom:20px;
+    }
+
+    .header span {
+      color:#1db954;
+    }
+
+    .song {
+      background:#1e1e1e;
+      padding:15px;
+      margin:10px 0;
+      border-radius:10px;
+      cursor:pointer;
+      transition:0.3s;
+    }
+
+    .song:hover {
+      background:#2a2a2a;
+      transform:scale(1.02);
+    }
+
+    .song.active {
+      background:#1db954;
+      color:black;
+    }
+
+    /* 🎵 Player */
+    .player {
+      position:fixed;
+      bottom:0;
+      left:220px;
+      right:0;
+      background:#181818;
+      padding:10px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      border-top:1px solid #333;
+      gap:10px;
+    }
+
+    #nowPlaying {
+      font-weight:bold;
+    }
+
+    /* 🎛 Controls */
+    .controls button {
+      margin:5px;
+      padding:12px;
+      border:none;
+      border-radius:50%;
+      background:#1db954;
+      cursor:pointer;
+      font-size:16px;
+    }
+
+    #seekbar {
+      width:300px;
+    }
+
+    .time {
+      font-size:12px;
+      color:gray;
+    }
+
+    /* 📱 MOBILE */
+    @media(max-width:768px){
+
+      body {
+        flex-direction:column;
+      }
+
+      .sidebar {
+        position:relative;
+        width:100%;
+        height:auto;
+        display:flex;
+        justify-content:center;
+      }
+
+      .sidebar p {
+        display:none;
+      }
+
+      .main {
+        margin-left:0;
+        padding:15px;
+      }
+
+      .player {
+        left:0;
+        flex-direction:column;
+        align-items:center;
+      }
+
+      #seekbar {
+        width:100%;
+      }
+
+      .controls {
+        display:flex;
+        justify-content:center;
+      }
+
+      #nowPlaying {
+        font-size:14px;
+        text-align:center;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+<!-- 🎧 Sidebar -->
+<div class="sidebar">
+  <div class="logo">🎧 Shubhify</div>
+  <p>Home</p>
+</div>
+
+<!-- 🎶 Main -->
+<div class="main">
+  <div class="header">Welcome to <span>Shubhify</span></div>
+  <div id="songs"></div>
+</div>
+
+<!-- 🎵 Player -->
+<div class="player">
+
+  <div id="nowPlaying">Nothing playing</div>
+
+  <div class="controls">
+    <button onclick="prevSong()">⏮</button>
+    <button onclick="togglePlay()">⏯</button>
+    <button onclick="nextSong()">⏭</button>
+  </div>
+
+  <div>
+    <input type="range" id="seekbar" value="0">
+    <div class="time">
+      <span id="currentTime">0:00</span> /
+      <span id="duration">0:00</span>
+    </div>
+  </div>
+
+  <audio id="audio"></audio>
+
+</div>
+
+<script>
+const supabaseClient = window.supabase.createClient(
+  "https://hohfxmjktbywdjcubttz.supabase.co",
+  "sb_publishable_ZMsMyKDd4Yqeu5uqfJR2IQ_BuyCJ_qb"
+);
+
+let songs = [];
+let currentIndex = -1;
+
+const audio = document.getElementById("audio");
+const seekbar = document.getElementById("seekbar");
+
+// Load songs
+async function loadSongs() {
+  const { data, error } = await supabaseClient
+    .from("songs")
+    .select("*")
+    .order("id", { ascending: false });
+
+  const container = document.getElementById("songs");
+
+  if (error) {
+    container.innerText = "Error loading songs";
+    return;
+  }
+
+  songs = data || [];
+  container.innerHTML = "";
+
+  songs.forEach((song, index) => {
+    const div = document.createElement("div");
+    div.className = "song";
+
+    div.innerHTML = `<b>${song.title}</b><br>${song.artist}`;
+    div.onclick = () => playSong(index);
+
+    container.appendChild(div);
+  });
+}
+
+// Play
+function playSong(index) {
+  if (!songs[index]) return;
+
+  currentIndex = index;
+
+  audio.src = songs[index].file_url;
+  audio.play();
+
+  document.getElementById("nowPlaying").innerText =
+    "🎵 " + songs[index].title + " - " + songs[index].artist;
+
+  document.querySelectorAll(".song").forEach(el => el.classList.remove("active"));
+  document.querySelectorAll(".song")[index].classList.add("active");
+}
+
+// Controls
+function nextSong() {
+  if (!songs.length) return;
+  currentIndex = (currentIndex + 1) % songs.length;
+  playSong(currentIndex);
+}
+
+function prevSong() {
+  if (!songs.length) return;
+  currentIndex = (currentIndex - 1 + songs.length) % songs.length;
+  playSong(currentIndex);
+}
+
+function togglePlay() {
+  if (!audio.src) return;
+  audio.paused ? audio.play() : audio.pause();
+}
+
+// Timeline
+audio.addEventListener("timeupdate", () => {
+  if (!audio.duration) return;
+
+  seekbar.value = (audio.currentTime / audio.duration) * 100;
+
+  currentTime.innerText = formatTime(audio.currentTime);
+  duration.innerText = formatTime(audio.duration);
+});
+
+seekbar.addEventListener("input", () => {
+  if (!audio.duration) return;
+  audio.currentTime = (seekbar.value / 100) * audio.duration;
+});
+
+function formatTime(t) {
+  if (!t) return "0:00";
+  let m = Math.floor(t/60);
+  let s = Math.floor(t%60);
+  return m + ":" + (s<10?"0"+s:s);
+}
+
+audio.addEventListener("ended", nextSong);
+
+loadSongs();
+</script>
+
+</body>
+</html>
